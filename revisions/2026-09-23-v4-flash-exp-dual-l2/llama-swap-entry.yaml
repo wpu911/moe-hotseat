@@ -1,0 +1,8 @@
+models:
+  deepseek-v4-flash-exp:256k:
+    ttl: 10800
+    cmd: >
+      /app/share/llm/DeepSeek-V4-Flash-Vision-Exp-GGUF/runtime-text-v1/launch-production.sh ${PORT}
+    cmdStop: |
+      bash -lc 'pkill -f "llama-server.*--port ${PORT}" || true'
+    checkEndpoint: /health
