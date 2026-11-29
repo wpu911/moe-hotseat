@@ -1,0 +1,33 @@
+diff --git a/tools/server/server-context.cpp b/tools/server/server-context.cpp
+index a904026..9e9be81 100644
+--- a/tools/server/server-context.cpp
++++ b/tools/server/server-context.cpp
+@@ -4474,13 +4474,27 @@ private:
+                         // process the last few tokens of the prompt separately in order to allow for a checkpoint to be created.
+                         // create checkpoints that many tokens before the end of the prompt:
+                         //  - 4 + n_ubatch
++                        //  - 128 (one bounded tail anchor for cached hybrid/recurrent prompts)
+                         //  - 4
+                         // ref: https://github.com/ggml-org/llama.cpp/pull/20288
+                         if (do_checkpoint) {
+-                            static const int checkpoint_offsets[] = {4 + n_ubatch, 4};
++                            static const int checkpoint_offsets[] = {4 + n_ubatch, 128, 4};
+ 
+                             bool should_break = false;
+                             for (int offset : checkpoint_offsets) {
++                                // A large ubatch leaves a gap of thousands of tokens between the
++                                // usual tail checkpoints. A small edit near the prompt tail can
++                                // then force almost the whole prompt to be replayed. Add only one
++                                // anchor, without changing the regular checkpoint spacing, cap,
++                                // restore conditions, or uncached benchmark batching.
++                                if (offset == 128 && (!slot.task->params.cache_prompt ||
++                                        input_tokens.has_mtmd ||
++                                        n_ubatch <= 128 ||
++                                        slot.task->n_tokens() < 1024 ||
++                                        (ctx_tgt_seq_rm_type != COMMON_CONTEXT_SEQ_RM_TYPE_FULL &&
++                                         ctx_tgt_seq_rm_type != COMMON_CONTEXT_SEQ_RM_TYPE_RS))) {
++                                    continue;
++                                }
+                                 const int n_last = std::min(n_batch, offset);
+                                 if (slot.task->n_tokens() == slot.prompt.n_tokens() + n_last) {
+                                     should_break = true;
